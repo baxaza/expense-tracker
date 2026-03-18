@@ -32,7 +32,6 @@
             text-align: center;
         }
 
-        /* === ФОРМА === */
         #expense-form {
             display: flex;
             flex-direction: column;
@@ -88,7 +87,6 @@
             background: #c73652;
         }
 
-        /* === ИТОГО === */
         .total-bar {
             display: flex;
             justify-content: space-between;
@@ -105,7 +103,6 @@
             color: #e94560;
         }
 
-        /* === СТАТИСТИКА ПО КАТЕГОРИЯМ === */
         .stats {
             display: flex;
             flex-wrap: wrap;
@@ -129,7 +126,6 @@
             border-radius: 50%;
         }
 
-        /* === СПИСОК ТРАТ === */
         ul {
             list-style: none;
         }
@@ -208,7 +204,6 @@
             <input type="text" id="expense-name" placeholder="На что потратил?" required>
             <input type="number" id="expense-amount" placeholder="Сколько?" required>
 
-            <!-- Выпадающий список категорий -->
             <select id="expense-category">
                 <option value="food">🍔 Еда</option>
                 <option value="transport">🚕 Транспорт</option>
@@ -226,13 +221,29 @@
             <span id="total">0 ₸</span>
         </div>
 
-        <!-- Блок статистики -->
         <div class="stats" id="stats"></div>
 
         <ul id="expense-list"></ul>
     </div>
 
-  <script>
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+    <script>
+        // === ИНИЦИАЛИЗАЦИЯ FIREBASE ===
+        const firebaseConfig = {
+            apiKey: "AIzaSyCuqp-r3K923lM2pHv3McMlCYGfpyRVPsg",
+            authDomain: "expense-tracker-caf6f.firebaseapp.com",
+            projectId: "expense-tracker-caf6f",
+            storageBucket: "expense-tracker-caf6f.firebasestorage.app",
+            messagingSenderId: "36714395772",
+            appId: "1:36714395772:web:0a0bbb8a0d0b93747531f9"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
         // === НАХОДИМ ЭЛЕМЕНТЫ ===
         const form = document.getElementById('expense-form');
         const nameInput = document.getElementById('expense-name');
@@ -252,23 +263,25 @@
             other:     { label: '📦 Другое',        color: '#DDA0DD' }
         };
 
-        // === ЗАГРУЗКА ДАННЫХ ИЗ localStorage ===
-        // НОВОЕ: при старте пытаемся прочитать сохранённые траты
-        let expenses = loadExpenses();
+        // === МАССИВ ТРАТ ===
+        let expenses = [];
 
-        function loadExpenses() {
-            const saved = localStorage.getItem('my-expenses');
-            if (saved) {
-                return JSON.parse(saved);
-            } else {
-                return [];
-            }
-        }
-
-        // НОВОЕ: функция сохранения
-        function saveExpenses() {
-            localStorage.setItem('my-expenses', JSON.stringify(expenses));
-        }
+        // === ЗАГРУЗКА ИЗ FIREBASE ===
+        db.collection('expenses')
+            .orderBy('createdAt', 'desc')
+            .onSnapshot(function(snapshot) {
+                expenses = [];
+                snapshot.forEach(function(doc) {
+                    const data = doc.data();
+                    expenses.push({
+                        id: doc.id,
+                        name: data.name,
+                        amount: data.amount,
+                        category: data.category
+                    });
+                });
+                render();
+            });
 
         // === ДОБАВЛЕНИЕ ===
         form.addEventListener('submit', function(event) {
@@ -280,36 +293,26 @@
 
             if (!name || !amount || amount <= 0) return;
 
-            const expense = {
-                id: Date.now(),
+            db.collection('expenses').add({
                 name: name,
                 amount: amount,
-                category: category
-            };
-
-            expenses.push(expense);
-            saveExpenses();  // НОВОЕ: сохраняем после добавления
+                category: category,
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
 
             nameInput.value = '';
             amountInput.value = '';
             nameInput.focus();
-
-            render();
         });
 
         // === УДАЛЕНИЕ ===
         function deleteExpense(id) {
             const sure = confirm('Точно удалить?');
             if (!sure) return;
-
-            expenses = expenses.filter(function(expense) {
-                return expense.id !== id;
-            });
-            saveExpenses();  // НОВОЕ: сохраняем после удаления
-            render();
+            db.collection('expenses').doc(id).delete();
         }
 
-        // === ОТРИСОВКА (без изменений) ===
+        // === ОТРИСОВКА ===
         function render() {
             let total = 0;
             for (let i = 0; i < expenses.length; i++) {
@@ -318,7 +321,6 @@
             totalDisplay.textContent = total.toLocaleString() + ' ₸';
 
             renderStats();
-
             list.innerHTML = '';
 
             if (expenses.length === 0) {
@@ -341,14 +343,14 @@
                     '</div>' +
                     '<div class="expense-right">' +
                         '<span class="expense-amount">' + exp.amount.toLocaleString() + ' ₸</span>' +
-                        '<button class="delete-btn" onclick="deleteExpense(' + exp.id + ')">✕</button>' +
+                        '<button class="delete-btn" onclick="deleteExpense(\'' + exp.id + '\')">✕</button>' +
                     '</div>';
 
                 list.appendChild(li);
             }
         }
 
-        // === СТАТИСТИКА (без изменений) ===
+        // === СТАТИСТИКА ===
         function renderStats() {
             const totals = {};
             for (let i = 0; i < expenses.length; i++) {
@@ -373,9 +375,6 @@
                 statsDisplay.appendChild(chip);
             }
         }
-
-        // Первая отрисовка (теперь с загруженными данными!)
-        render();
     </script>
 
 </body>
